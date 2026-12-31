@@ -33,7 +33,14 @@ def main():
     parser.add_argument("--mapping")
     parser.add_argument("--config", default=str(Path.home() / ".codex/config.toml"))
     parser.add_argument("--interval", type=float, default=0.8)
+    parser.add_argument("--allow-paid-api", action="store_true",
+                        help="显式授权调用企查查付费商标 MCP（默认禁止付费调用）")
     args = parser.parse_args()
+    if not args.allow_paid_api:
+        raise SystemExit(
+            "PAID_API_BLOCKED: crosscheck_trademarks.py invokes paid qcc-ipr MCP; "
+            "pass --allow-paid-api only after explicit user authorization."
+        )
     job_dir = ensure_job_dir(args.job_dir)
     mapping_path = Path(args.mapping) if args.mapping else job_dir / "trademark_queries.json"
     if not mapping_path.exists():

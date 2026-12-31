@@ -1,8 +1,8 @@
 interface:
-  display_name: "淘宝/天猫top商家清单"
-  short_description: "发现TOP店铺、整理指定名单或审核现有店铺工作簿"
+  display_name: "全网TOP商家招商建联引擎 (v2.0)"
+  short_description: "输入类目词一键完成淘天/抖音/拼多多 TOP 商家发现、三级主体溯源、可拨打联系方式交付与已有店铺工作簿审核"
   brand_color: "#1F4E78"
-  default_prompt: "Use $taobao-tmall-top-merchants to discover category merchants, normalize supplied shop lists, or audit pending shops in an existing review workbook."
+  default_prompt: "Use $taobao-tmall-top-merchants to run one-command omni-channel category merchant discovery, 3-tier contact waterfall, entity rollup, user-supplied list enrichment, or review workbook auditing."
 
 policy:
   allow_implicit_invocation: true

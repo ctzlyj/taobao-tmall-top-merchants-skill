@@ -6,6 +6,7 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 
 MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -29,10 +30,10 @@ def replace_with_retry(source, destination, attempts=5, delay=0.05,
             sleep(delay * (attempt + 1))
 
 
-def expected_formulas(row, job):
+def expected_formulas(row, job, target_col="E", total_col="F", share_col="G"):
     return (
-        f"=IFERROR(E{row}/F{row},0)",
-        f'=IF(AND(E{row}>={job["min_spu"]},G{row}>={job["high_match_share"]}),"高匹配",IF(AND(E{row}>={job["min_spu"]},G{row}>={job["min_share"]}),"达标","不达标"))',
+        f"=IFERROR({target_col}{row}/{total_col}{row},0)",
+        f'=IF(AND({target_col}{row}>={job["min_spu"]},{share_col}{row}>={job["high_match_share"]}),"高匹配",IF(AND({target_col}{row}>={job["min_spu"]},{share_col}{row}>={job["min_share"]}),"达标","不达标"))',
     )
 
 
@@ -44,20 +45,51 @@ def calculated_values(target_spu, total_spu, job):
     return share, grade
 
 
-def cache_generated_formulas(path, job):
+def resolve_formula_columns(sheet, header_row=3):
+    """Resolve dynamic column indices from row-3 headers of a formal/detail sheet."""
+    headers = {cell.value: cell.column for cell in sheet[header_row] if cell.value is not None}
+    required = ("店铺名", "目标SPU", "精确店铺SPU", "相关占比", "匹配等级")
+    missing = [name for name in required if name not in headers]
+    if missing:
+        raise ValueError(f"sheet '{sheet.title}' missing required formula headers: {', '.join(missing)}")
+    return {
+        "shop_col": headers["店铺名"],
+        "target_col": headers["目标SPU"],
+        "total_col": headers["精确店铺SPU"],
+        "share_col": headers["相关占比"],
+        "grade_col": headers["匹配等级"],
+        "target_letter": get_column_letter(headers["目标SPU"]),
+        "total_letter": get_column_letter(headers["精确店铺SPU"]),
+        "share_letter": get_column_letter(headers["相关占比"]),
+        "grade_letter": get_column_letter(headers["匹配等级"]),
+    }
+
+
+def cache_generated_formulas(path, job, sheet_name="正式招商商家"):
     path = Path(path).resolve()
     workbook = load_workbook(path, data_only=False)
-    sheet = workbook["正式招商商家"]
+    sheet = workbook[sheet_name]
+    cols = resolve_formula_columns(sheet, header_row=3)
     values = {}
     for row in range(4, sheet.max_row + 1):
-        if not sheet.cell(row, 4).value:
+        if not sheet.cell(row, cols["shop_col"]).value:
             continue
-        formulas = expected_formulas(row, job)
-        if (sheet.cell(row, 7).value, sheet.cell(row, 8).value) != formulas:
+        formulas = expected_formulas(
+            row,
+            job,
+            target_col=cols["target_letter"],
+            total_col=cols["total_letter"],
+            share_col=cols["share_letter"],
+        )
+        if (sheet.cell(row, cols["share_col"]).value, sheet.cell(row, cols["grade_col"]).value) != formulas:
             raise ValueError("unsupported generated workbook formula")
-        share, grade = calculated_values(sheet.cell(row, 5).value, sheet.cell(row, 6).value, job)
-        values[f"G{row}"] = share
-        values[f"H{row}"] = grade
+        share, grade = calculated_values(
+            sheet.cell(row, cols["target_col"]).value,
+            sheet.cell(row, cols["total_col"]).value,
+            job,
+        )
+        values[f"{cols['share_letter']}{row}"] = share
+        values[f"{cols['grade_letter']}{row}"] = grade
     sheet_number = workbook.sheetnames.index(sheet.title) + 1
     workbook.close()
     target = f"xl/worksheets/sheet{sheet_number}.xml"

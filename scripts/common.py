@@ -73,13 +73,14 @@ def parse_sales_lower_bound(value):
 
 
 def run_o2(session, command, *args, timeout=90, transient_retries=1):
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
+    from webcli_runtime import build_webcli_env, resolve_webcli_command
+    env = build_webcli_env()
+    cmd_prefix = resolve_webcli_command(allow_o2_fallback=True, use_preload=True)
     completed = None
     for attempt in range(transient_retries + 1):
         try:
             completed = subprocess.run(
-                ["o2", "launch", "webcli", "browser", session, command, *args],
+                [*cmd_prefix, "browser", session, command, *args],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -103,10 +104,8 @@ def run_o2(session, command, *args, timeout=90, transient_retries=1):
     if completed is None:
         raise RuntimeError("webcli failed without a process result")
     output = completed.stdout.strip()
-    try:
-        return json.loads(output)
-    except json.JSONDecodeError:
-        return output
+    from webcli_runtime import unwrap_payload
+    return unwrap_payload(output)
 
 
 def open_search(session, query):

@@ -44,11 +44,12 @@ def select_candidates(job, rows, limit=None):
 
 def audit_rows(job, target, rows):
     items = {}
-    platform_counts = {"淘宝": 0, "天猫": 0}
+    platform_counts = {}
     for item in rows:
         if normalize(item.get("shop")) != normalize(target["shop_name"]):
             continue
-        platform_counts[platform_name(item)] += 1
+        plat = item.get("platform") or platform_name(item)
+        platform_counts[plat] = platform_counts.get(plat, 0) + 1
         item_id = item.get("item_id") or f'{clean_title(item.get("title"))}::{target["shop_name"]}'
         items.setdefault(item_id, item)
     relevant, electric, accessories, unrelated = [], [], [], []

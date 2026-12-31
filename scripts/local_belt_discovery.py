@@ -242,19 +242,18 @@ def relevant_trademarks(rows):
 
 
 def webcli_base():
-    """Resolve the webcli entry command for this machine.
+    """Resolve the webcli entry command for this machine via unified webcli_runtime.
 
     `o2 launch webcli` swallows stdout on some Windows hosts, which breaks JSON
-    parsing for every browser/adapter call. Prefer an explicit override, then
-    the local node install, and only fall back to o2 when neither exists.
+    parsing for every browser/adapter call. Prefer an explicit WEBCLI_MAIN_JS
+    override, then the resolved local node+@jd/webcli entry, and only fall back
+    to o2 when neither exists.
     """
     override = os.environ.get("WEBCLI_MAIN_JS")
     if override:
         return [override]
-    node_main = Path("D:/CodexTools/npm-global/node_modules/@jd/webcli/dist/src/main.js")
-    if node_main.exists():
-        return ["C:/Program Files/nodejs/node.exe", str(node_main)]
-    return ["o2", "launch", "webcli"]
+    from webcli_runtime import resolve_webcli_command
+    return resolve_webcli_command(allow_o2_fallback=True, use_preload=True)
 
 
 def run_webcli(arguments, timeout=130):

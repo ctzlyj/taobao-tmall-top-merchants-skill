@@ -16,6 +16,12 @@
 - 两边都相对基线有修改且互不相同：停止覆盖，暂存上游候选，完成语义合并和回归测试后再同步。
 - 安装版独有文件及 `work/`、输出、凭证配置、`.git/` 不同步、不删除。
 
+## SkillHub 10749 打包与多宿主同步
+
+- **洁净发布打包**：使用 `python -X utf8 -B scripts/package_skill.py --output skillhub-package [--zip dist/skill-10749.zip]` 构建 SkillHub ID `10749` 发布包；打包器自动排除 `work/`、`outputs/`、`docs/`、`__pycache__`、`.git/`、`.env`、`subjects.json` 与日志/表格产物，并扫描阻断个人路径与固定 `localhost:<port>`。
+- **JoyCode 副本 `.git` 偏离警示**：`~/.joycode/skills/taobao-tmall-top-merchants` 属于独立安装副本（非符号链接），包含历史 `work/` 且内部 `.git` HEAD 可能滞后于源码仓库；同步时严禁在安装目录执行 `git pull/checkout/reset`，必须严格按上述三方 SHA-256 基线逐文件增量同步并保留 `work/`。
+- **多宿主挂载**：如需同步至 `~/.agents/skills/` 或 `~/.codex/skills/`，应从 `package_skill.py` 生成的洁净 staging 目录增量同步，避免将 `work/` 或 `.git/` 暴露给其他宿主。
+
 上游有新版本时，将该版本作为候选输入，不能直接把安装目录恢复成上游。保留本地回归场景，合并后重新运行整个测试集，再应用安装更新。
 
 ## 验证与回滚

@@ -129,19 +129,11 @@ def normalize_record(raw, target):
 
 
 def webcli_command():
-    launcher = shutil.which("webcli")
-    if not launcher:
-        raise BrowserStopped("WEBCLI_UNAVAILABLE")
-    if os.name != "nt":
-        return [launcher]
-    package = Path(launcher).parent / "node_modules" / "@jd" / "webcli"
-    manifest = load_json(package / "package.json", {})
-    node = shutil.which("node")
-    entry_name = manifest.get("bin", {}).get("webcli", "")
-    entry = (package / entry_name).resolve()
-    if manifest.get("name") != "@jd/webcli" or not node or not entry.is_file() or not entry.is_relative_to(package.resolve()):
-        raise BrowserStopped("WEBCLI_UNAVAILABLE")
-    return [node, str(entry)]
+    from webcli_runtime import WebcliUnavailableError, resolve_webcli_command
+    try:
+        return resolve_webcli_command(allow_o2_fallback=False, use_preload=True)
+    except WebcliUnavailableError:
+        raise BrowserStopped("WEBCLI_UNAVAILABLE") from None
 
 
 class RiskbirdWebProvider:

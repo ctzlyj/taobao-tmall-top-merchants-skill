@@ -1,130 +1,71 @@
-# 淘宝/天猫top商家清单
+# 全网类目招商与 TOP 商家建联引擎（`taobao-tmall-top-merchants` v2.0）
 
-一个可复用的 Codex Skill，支持两种模式：用户只给商品类目时，Agent 低频发现并审计淘宝/天猫优质商家；用户直接给店铺名、多个链接、文本、表格、电子表格或混合名单时，Agent 不重新采集淘宝，直接整理建联对象、企业候选与联系方式，生成最终招商工作簿。
+SkillHub ID **`10749`** 原位大版本升级（向后 100% 兼容 v1.x 全部脚本、6 表招商簿、用户指定名单、审核筛选与区域产业带走访模式）。
 
-## 使用模式
+输入一个**类目关键词**（如“按摩梳”“泡脚桶”“磁吸充电宝”），即可一键完成智能词表扩展、**淘宝 / 天猫 / 抖音 / 拼多多** 跨平台并行发现、SQLite WAL 共享缓存、**四泳道异步联系瀑布流**（风鸟 ∥ 企查查 ∥ 百度聚合卡 ∥ 官网/黄页纯 HTTP 并发）、**三级主体溯源**（店铺执照方 → 品牌/商标方 → 生产工厂）、跨平台同主体归一化与 **2 表极简招商拨打清单**（可选 `--full-workbook` 8 表审计版）交付。
 
-- **企业浏览器只读模式（当前默认）**：先经 `browser-task-router` 选择可用后台能力，再按 `references/browser-enterprise.md` 执行。统一入口默认网页、零付费预检，复用风鸟详情适配器，逐号码交付联系人证据并支持检查点恢复。只有用户重新明确授权付费API才使用 `--mode paid-api --allow-paid-api`；目前风鸟有真实单企业验证，新增编排离线验收，企查查网页和批量仍待现场验收。
-- **补查来源**：风鸟、企查查、爱企查网页，用户指定且可用的来源优先。爱企查见 `references/aiqicha-web.md`，已纳入Agent补查与证据交接；无调试连接的Chrome已实测可读公开首页，企业搜索仍触发安全验证，自动搜索/详情尚未验收。自主处理工具兼容问题，不把受限误报成无电话，不默认要求用户整理截图；不增加付费API或企业Key要求。某平台电话被会员墙挡住时，按 `references/public-phone-hunt.md` 用其他免费公开来源的遮罩碎片交叉验证（`scripts/public_phone_hunt.py`），不绕过该平台限制。
+## v2.0 核心升级亮点
 
-- **类目发现模式**：执行候选发现、店铺SPU结构审计和默认Top30优质短名单规则。
-- **用户指定名单模式**：用户给出的店铺全部进入正式招商表，不需要固定Excel模板或专用导入脚本；Codex自行提取、去重并保留原始输入。
-- **审核筛选模式**：读取已有审核工作簿，访问表内店铺并回填引入画像和优先级；与不打开淘宝的用户指定名单模式相互独立。
+1. **极简一键入口（`scripts/run_category.py`）**：
+   ```powershell
+   # 先 dry-run 预览多平台词表、排除规则与尼斯分类（零浏览器调用）
+   python -X utf8 scripts/run_category.py "泡脚桶" --platforms taobao,tmall,douyin,pdd --exclude-electric --plan-only
 
-名单模式不填写或推断SPU、店内占比、付款人数展示下限和Top30结论。工作簿会明确说明该名单由用户指定，不代表已通过主营准入审计。
+   # 全网一键并发发现 + 官方无滑块亮照主体核验 + 三级找号瀑布流 + 2 表极简招商拨打表交付
+   python -X utf8 scripts/run_category.py "按摩梳" --platforms taobao,tmall,douyin,pdd --top 15 --shared-cache
 
-## 默认口径
+   # 零风控本地导入双轨（适用抖音/拼多多导出清单）
+   python -X utf8 scripts/run_category.py "沐浴洗漱" --import-file douyin=shops.json --platforms douyin
 
-- 淘宝店/C店和天猫店全部纳入
-- 目标商品 SPU ≥ 10
-- 店内目标商品占比 ≥ 30%
-- 占比 ≥ 50% 标记为高匹配
-- 优质短名单默认要求目标商品付款人数展示下限合计 ≥ 10000，每类最多审计 30 家；不足不凑数
-- 多企业候选不自动选第一名
-- 候选企业电话、邮箱和地址直接写入正式表的“待核验”建联列，方便招商联系但不作为主体认定证据
-- 平台营业执照公司名和信用代码是正式主体最高优先级；与执照不一致的企业搜索结果只能显示为“建联候选公司（非店铺主体，待核验）”
-- 平台资质必须来自独立资质记录且同时具备公司名和信用代码；信用代码闭环必须保存并逐字比较来源侧代码，不能只写证据类型标签
-- 未披露数据留空，不编造
-- 企业查询动态路由：模糊店铺/品牌先风鸟，精确公司全称/信用代码先企查查，再用另一平台核验或补缺
+   # 人工处理完登录/验证码门禁后精准续跑（已查主体/店铺 0 秒命中 SQLite 缓存）
+   python -X utf8 scripts/run_category.py "按摩梳" --job-dir work/按摩梳 --resume
+   ```
+2. **多平台插件化 Provider 架构（`scripts/providers/`）**：
+   - `taobao_tmall`：WebCLI 隔离后台页 + `mtop` 搜索 + 店内抽样 + **2026 淘宝/天猫官方 `gov-business-entities` 无滑块亮照页**（直接读取真实营业执照企业全称，并准确区分无企业亮照的淘宝个人 C 店；严禁默认百度瞎猜；销量口径：`淘宝/天猫付款人数展示下限`）。
+   - `douyin`：抖店网页只读采集 + 链接/榜单导入双轨 + 壳公司自动三级溯源（销量口径：`抖店展示已售`）。
+   - `pinduoduo`：已登录页只读观察 + 本地导出导入双轨，绝不逆向/伪造 `anti-content`（销量口径：`拼多多已拼件数（累计展示口径）`）。
+   - 预留 `1688` 与 `xiaohongshu` 协议桩与导入解析器，支持后续无缝插拔。
+3. **提速数量级跃升**：
+   - 统一 `scripts/webcli_runtime.py`（Windows 直连 `node` + `@jd/webcli` 入口 + 可选 `webcli-browser-runtime` preload，强制 `WEBCLI_WINDOW=background`）；
+   - `asyncio` 跨平台发现并行 + 生产者-消费者流式下推 + 四泳道异步找号（单站内严守礼貌间隔）；
+   - `scripts/cache_db.py` 本地持久化 **SQLite WAL 8 表共享库**（店铺 24h / 主体 7d / 电话 24h TTL、跨进程节流锁、风鸟 50/日配额计数、企查查 3 空页熔断、集中门禁待办队列）；
+   - 复用经过审查的开源库：`python-phonenumbers`（Apache-2.0，**0ms 纯离线全国手机与固话归属地校验**）、`httpx` + `beautifulsoup4`（官网/黄页异步并发）、`pypinyin` + `rapidfuzz`（营业执照 OCR 同音/形近错字识别）与纯 Python GB 32100-2015 统一社会信用代码校验。
+4. **智能化跃升**：
+   - `scripts/category_planner.py`：内置 10 大高频招商类目词库 + 通用类目启发式扩展，自动生成多平台检索词、配件/电动排除词与价格引流异常识别；
+   - `scripts/public_phone_hunt.py` v2：基于最大兼容团（Bron-Kerbosch）解决碎片聚类冲突，自动识别代记账/多企共用号与跨省号段异常，严格执行 2026-10-11 校准规则（邮箱 11 位前缀 + 企查查 3 位前缀不升格已核验），逐号码输出 A/B/C/D 置信度与角色化开场话术；
+   - `scripts/entity_rollup.py` + `scripts/build_workbook.py --v2` + `scripts/verify_job.py --v2`：按 18 位有效信用代码归并跨平台同主体/同品牌方店铺，默认交付人人秒懂的 **2 表极简招商拨打表**（`招商拨打清单` + `核对与淘汰明细`），支持 `--full-workbook` 输出 8 表深度审计版与 `--legacy-workbook` 保留原 6 表兼容。
 
-## 安装
+## 安装与自检
 
-推荐从 SkillHub 安装（SkillHub ID 10749）。新电脑上已登录 JoyCode/O2 时，直接对助手说一句话：
+推荐通过 SkillHub ID `10749` 安装或原地升级：
 
 ```text
-请根据 https://o2.jd.com/install-skill.md，安装 skillId 10749@最新版本，然后帮我查询xxx公司的联系方式
+请根据 https://o2.jd.com/install-skill.md，安装 skillId 10749@最新版本，然后帮我查“按摩梳”全网 TOP 商家联系方式
 ```
-
-也可以用命令行安装：
 
 ```bash
 o2 launch oxygenskills -- add 10749
-```
-
-安装位置兼容 `~/.joycode/skills`、`~/.codex/skills`、`~/.agents/skills` 和 `skill-<id>` 目录；脚本自动定位自身路径，不依赖任何个人盘符或固定端口。
-
-源码仓库：<https://github.com/ctzlyj/taobao-tmall-top-merchants-skill>
-
-## 首次自检（安装后第一步）
-
-```powershell
 powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
 ```
 
-自检覆盖 Python/依赖、o2/WebCLI/浏览器连接、淘宝登录状态和工作目录权限；缺项会输出采销可照做的中文下一步，看到 JSON `"ok": true` 即通过。浏览器检查只读、走后台标签，不碰工作浏览器，也不调用付费接口。成功后可直接粘贴店铺名称、多个店铺链接或任意结构的名单文件下达任务；结果文件与证据 JSON 写在当前工作目录，未核字段标注“未确认”。
+可选推荐加速依赖（未安装时所有模块均自动优雅降级，不影响基础运行）：
 
-API模式首次运行会自动执行环境检查；浏览器只读模式不要执行以下付费API预检。API模式也可以手动运行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1 -AllowPaidApi
+```bash
+pip install phonenumbers httpx beautifulsoup4 pypinyin rapidfuzz
 ```
 
-整理用户指定名单时跳过淘宝检查：
+## 经典模式（全部保留兼容）
+
+- **用户指定名单模式**：直接输入店名/链接/表格，不重新采淘宝，详见 `references/workflow.md`。
+- **审核筛选模式**：`powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1 -AuditOnly` 后运行 `scripts/review_workbook.py`（先 `--dry-run`），详见 `references/review-mode.md`。
+- **区域产业带走访模式**：运行 `scripts/local_belt_discovery.py`，详见 `references/local-belt-visit.md`。
+- **付费 API 双源模式（需明确授权）**：仅在用户明确授权后启用 `--mode paid-api --allow-paid-api` 或 `bootstrap.ps1 -AllowPaidApi`，经 `scripts/configure_enterprise_keys.py` 隐藏输入配置企查查（<https://agent.qcc.com/profile/api-key>）与风鸟（<https://www.riskbird.com/center/apiKey>）私有 Key。
+
+## 测试与打包验收
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1 -AllowPaidApi -SkipTaobaoCheck
+python -X utf8 -B -m unittest discover -s tests -v
+python -X utf8 -B scripts/package_skill.py --output skillhub-package
 ```
 
-审核已有工作簿时使用不检查企业 Key 的独立环境入口：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1 -AuditOnly
-python scripts/review_workbook.py "审核筛选.xlsx" --output "审核筛选_已完成.xlsx" --owner "负责人" --dry-run
-python scripts/review_workbook.py "审核筛选.xlsx" --output "审核筛选_已完成.xlsx" --owner "负责人"
-```
-
-审核模式按语义识别列名，重复店铺只访问一次；首页无商品时依次回退店内热销页和公开店铺列表页。详细规则见 `references/review-mode.md`。
-
-## 首次使用
-
-API模式的类目发现和用户指定名单任务必须同时拥有企查查 Key 和风鸟 Key；浏览器只读模式及审核筛选模式不要求这两个 Key：
-
-- 企查查：<https://agent.qcc.com/profile/api-key>
-- 风鸟：<https://www.riskbird.com/center/apiKey>
-
-由 Codex 引导打开 `scripts/configure_enterprise_keys.py` 的隐藏输入配置两个 Key，不要在聊天中粘贴完整凭证，也不要自行配置环境变量。Key 不进入命令参数、仓库、日志或工作簿；后续风鸟调用通过 `scripts/run_fengniao.py` 自动读取用户级配置，无需重启。任一 Key 缺失或验证失败时，任务会停止。
-
-如果提示 Browser Bridge 未连接，按以下步骤操作：
-
-1. 在 Chrome 地址栏打开 `chrome://extensions`。
-2. 开启右上角“开发者模式”。
-3. 点击“加载已解压的扩展程序”，选择 `~/.webcli/extension`。
-4. 将 Browser Bridge 固定到工具栏，并保持 Chrome 开启。
-5. 按Router检查所选连接；审核任务用 `bootstrap.ps1 -AuditOnly`。不要为验证浏览器而开启付费API预检。
-
-## 依赖
-
-- Windows PowerShell 与 `winget`（仅在需要自动安装 Python 时使用）
-- 已登录淘宝的 Chrome 会话（类目发现模式和审核筛选模式需要）
-- API模式才需要已验证的 `qcc-company` MCP 与风鸟企业查询 Skill；网页/审核模式不要求企业Key。
-
-`bootstrap.ps1` 默认只处理Python可用性和本地检查，不启动企业查询或探测网站登录。仅明确启用 `-AllowPaidApi` 的API模式会检测并尽量静默安装以下运行环境；审核模式不安装企业源：
-
-- Python 3.11 或更高版本；
-- `openpyxl`、`requests`；
-- `o2`；
-- `webcli` Browser Bridge；
-- `qcc-company` MCP 与风鸟企业查询 Skill。
-
-风鸟公共额度不能替代用户自己的 Key。企业账号开通、淘宝登录和验证码仍需用户本人完成，脚本不会绕过登录或风控。
-
-密钥只由 Codex 通过标准输入交给配置助手，禁止写入命令参数或提交到 Git。可先运行 `python scripts/company_source_routing.py --brand-or-shop <店铺或品牌>` 或 `--company-name <公司全称>` 获取动态查询顺序；仅有联系方式时不得自动确认主体。
-
-## 企业执行与验证
-
-企业任务统一使用 `python scripts/enterprise_pipeline.py --job-dir <绝对目录> --limit 1` 规划，在已授权范围内加 `--execute`；默认网页，流程及 `browser_targets.json` 见 `references/browser-enterprise.md`。API模式另加 `--mode paid-api --allow-paid-api`，才执行旧双源核验和API缓存，详见 `references/enterprise-workflow.md`。两种模式的检查点互相隔离，不会用网页单源结果冒充API双源核验。
-
-审核结论绑定店铺、类目、规则与证据时间；搜索样本不代表全店占比。生成器计算自身两类固定公式并写入缓存，`verify_job.py` 独立检查成品商家集合、SPU、公式结果和主体来源。运行 `python -B -m unittest discover -s tests -v` 验证，安装更新与回滚见 `references/maintenance.md`。
-
-## 目录
-
-- `SKILL.md`：Agent 执行协议
-- `scripts/`：预检、采集、审计、企业补全、工作簿生成
-- `references/`：流程、数据契约、审核模式、MCP安装、类目规则
-- `tests/`：离线单元测试
-
-## 合规
-
-仅采集用户浏览器中可访问的公开页面和公开企业信息；遵守平台条款、访问频率限制和验证码流程，不绕过风控。
-
-- 用户明确要求每类销量 Top N 时，设置 `sales_top_n_mode=true` 与 `max_candidate_shops=N`；原始发现候选不会全部进入后续审计。
+同步更新、JoyCode 副本保护与回滚规则见 `references/maintenance.md`；仓库工程手册见 `AGENTS.md`。
